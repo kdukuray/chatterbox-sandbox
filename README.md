@@ -1,0 +1,103 @@
+# chatterbox-lab
+
+A local voice-cloning TTS lab for **Chatterbox** (Resemble AI) on Apple Silicon (tested on M1 Pro, 16 GB, macOS). Everything runs on your machine — no cloud, no API keys.
+
+> ⚠️ **Run only ONE TTS model at a time on this machine.** Chatterbox and F5-TTS (in `../f5-tts-lab`) each want several GB of RAM. On a 16 GB Mac, running both at once will swap or crash. Quit one UI (`Ctrl+C` in its terminal) before starting the other.
+
+## What is Chatterbox?
+
+[Chatterbox](https://github.com/resemble-ai/chatterbox) is Resemble AI's open-source zero-shot TTS model (0.5B, Llama-based). You give it a short **reference clip** — no transcript needed — and it speaks new text in that voice. It also embeds an inaudible [Perth watermark](https://github.com/resemble-ai/perth) in every generation.
+
+**License:** **MIT** — code *and* weights. Free for commercial use.
+
+**Good at:** expressiveness — it's the model with knobs. The **exaggeration** slider scales emotion intensity and **cfg_weight** controls pacing/delivery, so you can push a voice from flat narration to dramatic without changing the reference clip. Cloning needs only audio (no transcript).
+
+**Weak at:** long-form stability — it was tuned for utterance-length text, so long paragraphs must be chunked (this repo does that automatically); occasional pacing runaway at high exaggeration; clone fidelity is generally a notch below F5-TTS for tricky voices.
+
+## Setup (from a fresh clone)
+
+Prereqs: [uv](https://docs.astral.sh/uv/) (`brew install uv`) and ~6 GB free disk (Python env + model weights).
+
+```bash
+cd chatterbox-lab
+uv sync          # creates .venv with Python 3.11 and installs everything from uv.lock
+```
+
+`uv sync` installs PyTorch 2.6 with MPS (Apple GPU) support — the standard macOS arm64 wheels are MPS-enabled, no CUDA anywhere. (Chatterbox pins `torch==2.6.0`; that's expected, don't upgrade it.)
+
+Verify the GPU is visible:
+
+```bash
+uv run python -c "import torch; print(torch.backends.mps.is_available())"
+# must print: True
+```
+
+**Model weights** (~2 GB) download automatically on the first generation to `~/.cache/huggingface/` — they are *not* stored in this repo.
+
+### Note: the MPS adaptation (why this repo has its own `app.py`)
+
+The stock Resemble demo assumes CUDA, and Chatterbox's checkpoints were saved from CUDA tensors — loading them on a Mac fails with `RuntimeError: ... torch.cuda.is_available() is False`. This repo's `app.py` and `batch_generate.py` apply the official Mac workaround from the Chatterbox README: patch `torch.load` to force `map_location` onto `mps` (or CPU), then load with `ChatterboxTTS.from_pretrained(device="mps")`. `app.py` also adds sentence-aware chunking (`chunking.py`) so long scripts don't degrade. Nothing else is modified.
+
+## Launch the web UI
+
+```bash
+./run.sh
+```
+
+Then open http://127.0.0.1:7861 in your browser (port 7861 so it never collides with F5's 7860). `Ctrl+C` stops it. The UI appears immediately; the **model loads on your first Generate click** (slow the first time — that's the ~2 GB download).
+
+### What the controls do
+
+- **Text to synthesize** — the script. Long text is split on sentence boundaries into ≤280-char chunks (adjustable under Advanced) and the audio is joined with short pauses.
+- **Reference voice clip** — upload or record 5–20 s of the target voice. *Optional*: leave it empty for Chatterbox's built-in voice.
+- **Exaggeration** (0.25–2.0, default 0.5) — emotion/intensity. 0.5 is neutral; 0.7+ gets dramatic; extreme values can destabilize pacing.
+- **CFG weight / pace** (0–1, default 0.5) — lower values slow the delivery and make it more deliberate. If a reference speaker talks fast, try ~0.3.
+- **Advanced:** **Temperature** (sampling randomness), **Seed** (0 = random each take; set a number for reproducible takes), **Max characters per chunk**.
+
+**Recipe:** general use → defaults (0.5 / 0.5). Expressive/dramatic → exaggeration ~0.7, cfg_weight ~0.3 (higher exaggeration speeds speech up; lower cfg_weight compensates).
+
+## How voice cloning works here
+
+Chatterbox clones from **audio alone** — no transcript:
+
+1. Put reference clips in `./voices/` (kept out of git). Ideal clip: **5–20 seconds, one speaker, no music/noise/reverb, WAV preferred.**
+2. In the UI, upload the clip, then shape the delivery with the **exaggeration** and **cfg_weight** sliders — that's the workflow: clip picks the voice, sliders pick the performance.
+3. Generate multiple takes (leave Seed at 0) and keep the best.
+
+## Batch generation (CLI)
+
+`batch_generate.py` turns a text file into one WAV per line (or per paragraph with `--split paragraph`), named `001_first-words.wav`, `002_...`:
+
+```bash
+uv run python batch_generate.py \
+  --ref voices/me.wav \
+  --text-file script.txt \
+  --outdir outputs/take1 \
+  --exaggeration 0.6 --cfg-weight 0.4
+```
+
+`--ref-text` is accepted (so commands copy-paste between this repo and f5-tts-lab) but ignored — Chatterbox doesn't need it. Other flags: `--split {line,paragraph}`, `--temperature`, `--seed`, `--max-chars`. Run `uv run python batch_generate.py --help` for everything.
+
+## Troubleshooting
+
+- **`torch.backends.mps.is_available()` is False** — you're on an Intel Mac, an old macOS, or an x86 Python. Check `uv run python -c "import platform; print(platform.machine())"` prints `arm64`; if not, delete `.venv` and re-run `uv sync`. CPU still works, just much slower.
+- **CUDA errors on load** (`torch.cuda.is_available() is False`) — you're running Chatterbox outside this repo's scripts. Use `app.py` / `batch_generate.py`, which patch `torch.load` for MPS (see the MPS adaptation note above).
+- **Out of memory / Mac grinds to a halt (16 GB)** — close Chrome tabs, Docker, and anything heavy; **never run Chatterbox and F5-TTS at the same time**; generate shorter lines; lower the chunk size.
+- **First generation hangs for minutes** — it's downloading ~2 GB of weights to `~/.cache/huggingface/`. Watch the terminal for progress. Later runs load from cache in seconds.
+- **Audio artifacts (garbled words, racing/rushed speech, weird noises)** — regenerate the take (Seed 0 gives a fresh sample each time); pull exaggeration back toward 0.5 and cfg_weight toward 0.5; use a cleaner/shorter reference clip — noise and reverb in the reference are the #1 cause.
+
+## Bake-off checklist (Chatterbox vs F5-TTS)
+
+Use the **same inputs in both repos** so the comparison is fair:
+
+1. Pick ONE reference clip (5–20 s, clean) and copy it into `voices/` of both repos.
+2. Pick ONE test paragraph (~4–6 sentences; include a proper noun, a question, and an exclamation).
+3. In each repo, generate **3 takes** of the same paragraph (UI or batch script with different seeds).
+4. Judge the *typical* take, not the best one, on: voice similarity, naturalness/prosody, pronunciation of the proper noun, artifacts per take, and generation speed.
+5. Remember: only one model running at a time — finish all Chatterbox takes, quit the UI, then switch repos.
+
+## Notes
+
+- Model cache: `~/.cache/huggingface/` (safe to delete to reclaim space; re-downloads on next run).
+- Dependency management is uv-only: `uv sync`, `uv add <pkg>`, `uv run <cmd>`. `uv.lock` is committed.
+- All output audio carries Resemble's inaudible Perth watermark by design.

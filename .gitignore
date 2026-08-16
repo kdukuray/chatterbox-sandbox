@@ -1,0 +1,16 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Generated audio & experiments (model weights live in ~/.cache/huggingface, not here)
+outputs/
+*.log
+
+# Reference clips are local personal data — keep the folder, not the audio
+voices/*
+!voices/.gitkeep
+
+# OS
+.DS_Store

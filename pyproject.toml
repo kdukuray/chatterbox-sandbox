@@ -1,0 +1,10 @@
+[project]
+name = "chatterbox-lab"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "chatterbox-tts>=0.1.7",
+    "gradio>=6.8.0",
+]
