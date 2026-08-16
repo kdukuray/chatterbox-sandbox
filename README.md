@@ -25,6 +25,8 @@ uv sync          # creates .venv with Python 3.11 and installs everything from u
 
 `uv sync` installs PyTorch 2.6 with MPS (Apple GPU) support — the standard macOS arm64 wheels are MPS-enabled, no CUDA anywhere. (Chatterbox pins `torch==2.6.0`; that's expected, don't upgrade it.)
 
+**Why `setuptools<81` is a dependency:** Chatterbox's watermarker (`resemble-perth`) still imports the legacy `pkg_resources` module. uv-managed virtualenvs don't ship setuptools at all, and setuptools ≥ 81 removed `pkg_resources` — either way the model silently loses its watermarker class and crashes at load with `TypeError: 'NoneType' object is not callable`. Pinning `setuptools<81` restores `pkg_resources`. Don't remove or upgrade this pin until `resemble-perth` drops the `pkg_resources` import (details in `ISSUES.md`).
+
 Verify the GPU is visible:
 
 ```bash
