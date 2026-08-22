@@ -23,7 +23,7 @@ cd chatterbox-lab
 uv sync          # creates .venv with Python 3.11 and installs everything from uv.lock
 ```
 
-`uv sync` installs PyTorch 2.6 with MPS (Apple GPU) support — the standard macOS arm64 wheels are MPS-enabled, no CUDA anywhere. (Chatterbox pins `torch==2.6.0`; that's expected, don't upgrade it.)
+`uv sync` installs PyTorch 2.6 with MPS (Apple GPU) support — the standard macOS arm64 wheels are MPS-enabled, no CUDA anywhere. (Chatterbox pins `torch==2.6.0`; that's expected, don't upgrade it.) The same command works on Linux too — see [Running on Linux](#running-on-linux-cpu-only).
 
 **Why `setuptools<81` is a dependency:** Chatterbox's watermarker (`resemble-perth`) still imports the legacy `pkg_resources` module. uv-managed virtualenvs don't ship setuptools at all, and setuptools ≥ 81 removed `pkg_resources` — either way the model silently loses its watermarker class and crashes at load with `TypeError: 'NoneType' object is not callable`. Pinning `setuptools<81` restores `pkg_resources`. Don't remove or upgrade this pin until `resemble-perth` drops the `pkg_resources` import (details in `ISSUES.md`).
 
@@ -80,9 +80,18 @@ uv run python batch_generate.py \
 
 `--ref-text` is accepted (so commands copy-paste between this repo and f5-tts-lab) but ignored — Chatterbox doesn't need it. Other flags: `--split {line,paragraph}`, `--temperature`, `--seed`, `--max-chars`. Run `uv run python batch_generate.py --help` for everything.
 
+## Running on Linux (CPU-only)
+
+This repo is **not** macOS-specific — the same clone runs on Linux with zero code changes. `app.py` and `batch_generate.py` pick the device with `"mps" if available else "cpu"`, so on a Linux box without a GPU they run on CPU, and the `torch.load` `map_location` patch (see the MPS adaptation note above) maps the CUDA-saved checkpoints onto CPU there — it's needed on any machine without an NVIDIA GPU, not just Macs. Setup is identical: `uv sync`, then `./run.sh` or the batch script.
+
+Two things to know:
+
+- **CPU-only PyTorch wheels.** `pyproject.toml` routes `torch`/`torchaudio` to PyTorch's CPU-only index (`download.pytorch.org/whl/cpu`) on Linux. Without this, PyPI's default Linux wheels pull in ~3–5 GB of `nvidia-*-cu12` CUDA libraries that a GPU-less machine never uses. macOS resolution is unaffected. If you ever put this on a Linux box **with** an NVIDIA GPU, remove the `[tool.uv.sources]`/`[[tool.uv.index]]` blocks and re-run `uv lock`.
+- **Speed and memory expectations.** On a laptop-class CPU (e.g. a ThinkPad T480), generation is very slow — expect tens of times slower than real time, i.e. minutes per sentence for this 0.5B autoregressive model. Fine for verifying the pipeline; do serious listening tests on faster hardware. The model wants ~3–4 GB of RAM, so on an 8 GB machine close everything else first.
+
 ## Troubleshooting
 
-- **`torch.backends.mps.is_available()` is False** — you're on an Intel Mac, an old macOS, or an x86 Python. Check `uv run python -c "import platform; print(platform.machine())"` prints `arm64`; if not, delete `.venv` and re-run `uv sync`. CPU still works, just much slower.
+- **`torch.backends.mps.is_available()` is False** — on Linux this is *expected*; everything runs on CPU. On a Mac it means you're on an Intel Mac, an old macOS, or an x86 Python. Check `uv run python -c "import platform; print(platform.machine())"` prints `arm64`; if not, delete `.venv` and re-run `uv sync`. CPU still works, just much slower.
 - **CUDA errors on load** (`torch.cuda.is_available() is False`) — you're running Chatterbox outside this repo's scripts. Use `app.py` / `batch_generate.py`, which patch `torch.load` for MPS (see the MPS adaptation note above).
 - **Out of memory / Mac grinds to a halt (16 GB)** — close Chrome tabs, Docker, and anything heavy; **never run Chatterbox and F5-TTS at the same time**; generate shorter lines; lower the chunk size.
 - **First generation hangs for minutes** — it's downloading ~2 GB of weights to `~/.cache/huggingface/`. Watch the terminal for progress. Later runs load from cache in seconds.

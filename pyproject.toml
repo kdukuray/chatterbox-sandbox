@@ -1,11 +1,28 @@
 [project]
 name = "chatterbox-lab"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local Chatterbox TTS voice-cloning lab (uv, MPS on macOS / CPU on Linux)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "chatterbox-tts>=0.1.7",
     "gradio>=6.8.0",
     "setuptools<81",
+    # torch/torchaudio are declared directly (not just via chatterbox-tts) so
+    # the per-platform index below can steer them to CPU-only wheels on Linux.
+    # chatterbox-tts pins ==2.6.0; these constraints stay compatible with it.
+    "torch>=2.6",
+    "torchaudio>=2.6",
 ]
+
+# On Linux, pull torch/torchaudio from PyTorch's CPU-only index instead of
+# PyPI, whose default Linux wheels drag in ~3-5 GB of unused nvidia-*-cu12
+# CUDA libraries. macOS is unaffected and keeps the normal MPS-enabled wheels.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
