@@ -48,16 +48,18 @@ The stock Resemble demo assumes CUDA, and Chatterbox's checkpoints were saved fr
 
 Then open http://127.0.0.1:7861 in your browser (port 7861 so it never collides with F5's 7860). `Ctrl+C` stops it. The UI appears immediately; the **model loads on your first Generate click** (slow the first time — that's the ~2 GB download).
 
-### What the controls do
+### The UI: three steps, then Generate
 
-- **Text to synthesize** — the script. Long text is split on sentence boundaries into ≤280-char chunks (adjustable under Advanced) and the audio is joined with short pauses.
-- **Saved voice** — a dropdown of every audio file in `./voices/`. This is the persistent way to use a voice: drop a clip into `voices/`, hit the ↻ button, pick it. It's still there after every page refresh and restart. `(built-in voice)` uses Chatterbox's default speaker.
-- **One-off reference clip** — upload or record a clip for a quick experiment without saving it. If set, it overrides the saved-voice dropdown. Note this box is *browser session state*: refreshing the page clears it — that's normal Gradio behavior, not lost data. If you like a voice, save the file into `voices/` and use the dropdown instead.
-- **Exaggeration** (0.25–2.0, default 0.5) — emotion/intensity. 0.5 is neutral; 0.7+ gets dramatic; extreme values can destabilize pacing.
-- **CFG weight / pace** (0–1, default 0.5) — lower values slow the delivery and make it more deliberate. If a reference speaker talks fast, try ~0.3.
-- **Advanced:** **Temperature** (sampling randomness), **Seed** (0 = random each take; set a number for reproducible takes), **Max characters per chunk**.
+The app is organized as a left-to-right workflow — **1 · Pick a voice → 2 · Write the script → 3 · Shape the delivery → 🎧 Generate take**:
 
-**Recipe:** general use → defaults (0.5 / 0.5). Expressive/dramatic → exaggeration ~0.7, cfg_weight ~0.3 (higher exaggeration speeds speech up; lower cfg_weight compensates).
+1. **Pick a voice.** The **Saved voice** dropdown lists every audio file in `./voices/` — drop a clip in, hit ↻, pick it, and a preview player appears so you can hear what you selected. This survives refreshes and restarts. `(built-in voice)` is Chatterbox's default speaker. The collapsed "one-off clip" section lets you upload/record without saving; it overrides the dropdown but is browser session state (a refresh clears it — save keepers into `voices/`).
+2. **Write the script.** Long text is split on sentence boundaries into ≤280-char chunks (adjustable under Advanced) and joined with short pauses.
+3. **Shape the delivery.** Pick a **preset** (Neutral / Expressive / Dramatic / Calm & slow) as a starting point — it positions the two sliders, which you can then fine-tune:
+   - **Emotion intensity** (exaggeration, 0.25–2.0): 0.5 neutral, 0.7+ dramatic, extremes can destabilize pacing.
+   - **Pace** (cfg_weight, 0–1): lower = slower and more deliberate. Drop it when you raise emotion — higher intensity naturally speeds speech up.
+   - **Advanced:** Temperature (randomness between takes), Seed (0 = random; set a number to reproduce a take), Max characters per chunk.
+
+**Every take is auto-saved** to `outputs/ui/` with a numbered filename (`take_001_hello-there.wav` …), so nothing is lost when you refresh the page — the status line under the player shows exactly where each take went and with what settings.
 
 ## How voice cloning works here
 
