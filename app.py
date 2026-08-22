@@ -7,6 +7,7 @@ degrade — Chatterbox is tuned for utterance-length inputs.
 """
 
 import random
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -14,6 +15,17 @@ import torch
 from chunking import DEFAULT_MAX_CHARS, chunk_text
 
 DEVICE = "mps" if torch.backends.mps.is_available() else "cpu"
+
+VOICES_DIR = Path(__file__).parent / "voices"
+AUDIO_EXTS = {".wav", ".mp3", ".flac", ".m4a", ".ogg"}
+BUILTIN = "(built-in voice)"
+
+
+def list_voices() -> list[str]:
+    """Names of saved reference clips in voices/, plus the built-in default."""
+    clips = sorted(p.name for p in VOICES_DIR.iterdir()
+                   if p.suffix.lower() in AUDIO_EXTS) if VOICES_DIR.is_dir() else []
+    return [BUILTIN] + clips
 
 # Chatterbox's checkpoints were saved from CUDA tensors; on a Mac, torch.load
 # must be forced to remap them onto MPS/CPU (official workaround from the
@@ -48,10 +60,19 @@ def set_seed(seed: int) -> None:
     np.random.seed(seed)
 
 
-def generate(text, ref_audio, exaggeration, cfg_weight, temperature, seed,
-             max_chars, progress=None):
+def generate(text, saved_voice, ref_audio, exaggeration, cfg_weight,
+             temperature, seed, max_chars, progress=None):
     if not text or not text.strip():
         raise ValueError("Enter some text to synthesize.")
+    # An uploaded/recorded clip wins; otherwise fall back to the saved voice
+    # picked from voices/; otherwise the built-in default.
+    if not ref_audio and saved_voice and saved_voice != BUILTIN:
+        candidate = VOICES_DIR / saved_voice
+        if not candidate.is_file():
+            raise ValueError(
+                f"Saved voice not found: {candidate}. Hit the refresh button "
+                "next to the dropdown and pick again.")
+        ref_audio = str(candidate)
     model = get_model()
     if seed:
         set_seed(int(seed))
@@ -93,11 +114,20 @@ def build_ui():
                           "on Apple Silicon.",
                     lines=6,
                 )
+                with gr.Row():
+                    saved_voice = gr.Dropdown(
+                        choices=list_voices(),
+                        value=BUILTIN,
+                        label="Saved voice (drop clips into voices/ — they "
+                              "survive page refreshes)",
+                        scale=4,
+                    )
+                    refresh_btn = gr.Button("↻", scale=0, min_width=40)
                 ref_audio = gr.Audio(
                     sources=["upload", "microphone"],
                     type="filepath",
-                    label="Reference voice clip (optional — omit for the "
-                          "built-in voice)",
+                    label="One-off reference clip (optional — overrides the "
+                          "saved voice above)",
                 )
                 exaggeration = gr.Slider(
                     0.25, 2.0, step=0.05, value=0.5,
@@ -122,10 +152,16 @@ def build_ui():
                 btn = gr.Button("Generate", variant="primary")
             with gr.Column():
                 audio_out = gr.Audio(label="Output")
+        refresh_btn.click(
+            lambda cur: gr.update(choices=list_voices(),
+                                  value=cur if cur in list_voices() else BUILTIN),
+            inputs=saved_voice,
+            outputs=saved_voice,
+        )
         btn.click(
             generate,
-            inputs=[text, ref_audio, exaggeration, cfg_weight, temperature,
-                    seed, max_chars],
+            inputs=[text, saved_voice, ref_audio, exaggeration, cfg_weight,
+                    temperature, seed, max_chars],
             outputs=audio_out,
         )
     return demo

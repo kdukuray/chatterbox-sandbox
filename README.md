@@ -51,7 +51,8 @@ Then open http://127.0.0.1:7861 in your browser (port 7861 so it never collides 
 ### What the controls do
 
 - **Text to synthesize** — the script. Long text is split on sentence boundaries into ≤280-char chunks (adjustable under Advanced) and the audio is joined with short pauses.
-- **Reference voice clip** — upload or record 5–20 s of the target voice. *Optional*: leave it empty for Chatterbox's built-in voice.
+- **Saved voice** — a dropdown of every audio file in `./voices/`. This is the persistent way to use a voice: drop a clip into `voices/`, hit the ↻ button, pick it. It's still there after every page refresh and restart. `(built-in voice)` uses Chatterbox's default speaker.
+- **One-off reference clip** — upload or record a clip for a quick experiment without saving it. If set, it overrides the saved-voice dropdown. Note this box is *browser session state*: refreshing the page clears it — that's normal Gradio behavior, not lost data. If you like a voice, save the file into `voices/` and use the dropdown instead.
 - **Exaggeration** (0.25–2.0, default 0.5) — emotion/intensity. 0.5 is neutral; 0.7+ gets dramatic; extreme values can destabilize pacing.
 - **CFG weight / pace** (0–1, default 0.5) — lower values slow the delivery and make it more deliberate. If a reference speaker talks fast, try ~0.3.
 - **Advanced:** **Temperature** (sampling randomness), **Seed** (0 = random each take; set a number for reproducible takes), **Max characters per chunk**.
@@ -65,6 +66,17 @@ Chatterbox clones from **audio alone** — no transcript:
 1. Put reference clips in `./voices/` (kept out of git). Ideal clip: **5–20 seconds, one speaker, no music/noise/reverb, WAV preferred.**
 2. In the UI, upload the clip, then shape the delivery with the **exaggeration** and **cfg_weight** sliders — that's the workflow: clip picks the voice, sliders pick the performance.
 3. Generate multiple takes (leave Seed at 0) and keep the best.
+
+## Getting more voices
+
+Chatterbox ships exactly **one** built-in speaker — there is no official voice pack. But a "voice" here is nothing more than a 5–20 s clean audio clip, so any decent speech recording becomes a new voice the moment you drop it into `voices/`:
+
+- **[LibriVox](https://librivox.org/)** — thousands of public-domain audiobook narrators. Download a chapter, trim 10–15 clean seconds (QuickTime or `ffmpeg -i in.mp3 -ss 30 -t 12 out.wav`), done.
+- **[VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443)** — 110 English speakers with varied accents, CC BY 4.0, already in short clean studio clips (ideal format for this).
+- **Mozilla [Common Voice](https://commonvoice.mozilla.org/)** — huge CC0 crowd-sourced set, quality varies, lots of accents.
+- **Your own recordings** — Voice Memos of yourself, or friends/family who've said yes.
+
+One rule: **only clone voices you have the right to use** — your own, public-domain/CC-licensed recordings, or people who gave you permission. Don't clone celebrities or anyone who hasn't consented, even for experiments.
 
 ## Batch generation (CLI)
 
